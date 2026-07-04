@@ -1,0 +1,70 @@
+1. Install & load packages
+install.packages(c("dplyr", "ggplot2", "caret", "pROC"))
+
+library(dplyr)
+library(ggplot2)
+library(caret)
+library(pROC)
+
+2. Load dataset
+data <- read.csv(file.choose(), header = TRUE)
+
+3. Fix dataset structure (IMPORTANT)
+
+If your dataset has X1, X2… format:
+
+colnames(data) <- as.character(unlist(data[1, ]))
+data <- data[-1, ]
+
+4. Clean target variable
+colnames(data)[colnames(data) == "default payment next month"] <- "default"
+
+data$default <- as.factor(data$default)
+
+5. Convert numeric columns (safe step)
+data[] <- lapply(data, function(x) as.numeric(as.character(x)))
+
+6. Build logistic regression model
+model <- glm(default ~ AGE + LIMIT_BAL + PAY_0 + PAY_2 + PAY_3,
+             data = data,
+             family = binomial())
+
+summary(model)
+
+7. Predict probability of default
+data$pd <- predict(model, type = "response")
+
+8. Risk bands
+data$risk_band <- ifelse(data$pd > 0.7, "High Risk",
+                   ifelse(data$pd > 0.4, "Medium Risk", "Low Risk"))
+
+9. Early warning rules
+data$early_warning <- ifelse(data$PAY_0 >= 2, "FLAG", "OK")
+
+10. Final decision system
+data$final_risk <- ifelse(data$risk_band == "High Risk" | data$early_warning == "FLAG",
+                          "REVIEW REQUIRED",
+                          "ACCEPTABLE")
+
+table(data$final_risk)
+
+11. ROC curve + AUC
+roc_obj <- roc(data$default, data$pd)
+plot(roc_obj, col = "blue")
+auc(roc_obj)
+
+12. Confusion matrix
+data$pred_class <- ifelse(data$pd > 0.5, 1, 0)
+
+confusionMatrix(
+  as.factor(data$pred_class),
+  as.factor(data$default)
+)
+
+13. Feature importance
+sort(abs(coef(model)), decreasing = TRUE)
+
+14. Visualization
+ggplot(data, aes(x = pd)) +
+  geom_histogram(bins = 30, fill = "steelblue") +
+  labs(title = "Distribution of Default Probability", x = "PD", y = "Count")
